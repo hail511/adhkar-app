@@ -15,27 +15,6 @@ let bgGradient = LinearGradient(colors: [Color(red: 0.04, green: 0.13, blue: 0.1
                                 startPoint: .top, endPoint: .bottom)
 let accent = Color(red: 0.85, green: 0.72, blue: 0.42)
 
-final class Speaker: ObservableObject {
-    static let shared = Speaker()
-    private let synth = AVSpeechSynthesizer()
-    @Published var speakingText: String?
-
-    func toggle(_ text: String) {
-        if synth.isSpeaking {
-            synth.stopSpeaking(at: .immediate)
-            speakingText = nil
-            return
-        }
-        let clean = text.replacingOccurrences(of: "﴿", with: "")
-            .replacingOccurrences(of: "﴾", with: "")
-            .replacingOccurrences(of: "۝", with: " ")
-        let utterance = AVSpeechUtterance(string: clean)
-        utterance.voice = AVSpeechSynthesisVoice(language: "ar-SA")
-        utterance.rate = 0.42
-        speakingText = text
-        synth.speak(utterance)
-    }
-}
 
 struct ContentView: View {
     var body: some View {
@@ -61,7 +40,7 @@ struct AdhkarPagerView: View {
     @State private var page = 0
     @State private var counts: [Int: Int] = [:]
     @State private var doneToday = false
-    @ObservedObject private var speaker = Speaker.shared
+    @ObservedObject private var player = AdhkarPlayer.shared
 
     private var item: Dhikr { items[page] }
     private var count: Int { counts[page] ?? 0 }
@@ -93,14 +72,19 @@ struct AdhkarPagerView: View {
                 }
                 Spacer()
 
-                Button {
-                    speaker.toggle(item.text)
-                } label: {
-                    Label(speaker.speakingText == item.text ? "إيقاف الصوت" : "اسمع الذكر",
-                          systemImage: speaker.speakingText == item.text ? "stop.circle.fill" : "speaker.wave.2.fill")
-                        .font(.main(17, bold: true))
+                HStack(spacing: 12) {
+                    Button {
+                        player.toggle(kind: kind, track: item.track)
+                    } label: {
+                        Label(player.playingKey == "\(kind)-\(item.track)" ? "إيقاف الصوت" : "اسمع بصوت العفاسي",
+                              systemImage: player.playingKey == "\(kind)-\(item.track)" ? "stop.circle.fill" : "speaker.wave.2.fill")
+                            .font(.main(17, bold: true))
+                    }
+                    .buttonStyle(.bordered).tint(accent)
+                    Toggle("متتابع", isOn: $player.sequential)
+                        .font(.main(15, bold: true)).foregroundStyle(.white)
+                        .fixedSize()
                 }
-                .buttonStyle(.bordered).tint(accent)
 
                 Text(count >= item.repeatCount ? "✓ تم" : "\(count) / \(item.repeatCount)")
                     .font(.main(34, bold: true))
@@ -109,11 +93,14 @@ struct AdhkarPagerView: View {
                     .font(.main(13)).foregroundStyle(.white.opacity(0.5))
 
                 HStack(spacing: 14) {
-                    Button("السابق") { if page > 0 { page -= 1 } }
+                    Button("السابق") { if page > 0 { page -= 1; if player.isPlaying { player.play(kind: kind, track: items[page].track) } } }
                         .font(.main(16, bold: true)).buttonStyle(.bordered).tint(.white)
                         .disabled(page == 0)
                     Button(page == items.count - 1 ? "الأخير" : "التالي") {
-                        if page < items.count - 1 { page += 1 }
+                        if page < items.count - 1 {
+                            page += 1
+                            if player.isPlaying { player.play(kind: kind, track: items[page].track) }
+                        }
                     }
                     .font(.main(16, bold: true)).buttonStyle(.borderedProminent).tint(accent)
                     .disabled(page == items.count - 1)
@@ -143,7 +130,20 @@ struct AdhkarPagerView: View {
                 }
             }
         }
-        .onAppear { doneToday = NotificationManager.shared.isDone(kind) }
+        .onAppear {
+            doneToday = NotificationManager.shared.isDone(kind)
+            player.onAdvance = {
+                if page < items.count - 1 {
+                    page += 1
+                    player.play(kind: kind, track: items[page].track)
+                }
+            }
+            player.preload(kind: kind, track: item.track)
+            if page + 1 < items.count { player.preload(kind: kind, track: items[page + 1].track) }
+        }
+        .onChange(of: page) { _ in
+            if page + 1 < items.count { player.preload(kind: kind, track: items[page + 1].track) }
+        }
         .onChange(of: finishedAll) { done in
             if done {
                 NotificationManager.shared.markDone(kind)
@@ -155,7 +155,7 @@ struct AdhkarPagerView: View {
 
 struct DuasView: View {
     @State private var index = Int.random(in: 0..<AdhkarData.duas.count)
-    @ObservedObject private var speaker = Speaker.shared
+    @ObservedObject private var player = AdhkarPlayer.shared
 
     var body: some View {
         ZStack {
@@ -175,14 +175,16 @@ struct DuasView: View {
                 }
                 HStack(spacing: 14) {
                     Button {
-                        speaker.toggle(AdhkarData.duas[index])
+                        player.speakDua(AdhkarData.duas[index])
                     } label: {
                         Label("اسمع الدعاء", systemImage: "speaker.wave.2.fill")
                             .font(.main(16, bold: true))
                     }
                     .buttonStyle(.bordered).tint(accent)
                     Button {
+                        let wasPlaying = player.isPlaying
                         withAnimation { index = Int.random(in: 0..<AdhkarData.duas.count) }
+                        if wasPlaying { player.speakDua(AdhkarData.duas[index]) }
                     } label: {
                         Label("دعاء آخر", systemImage: "arrow.triangle.2.circlepath")
                             .font(.main(16, bold: true))

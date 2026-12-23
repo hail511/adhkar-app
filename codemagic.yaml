@@ -15,6 +15,10 @@ workflows:
           curl -sL -o Amiri-Regular.ttf 'https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Regular.ttf'
           curl -sL -o Amiri-Bold.ttf 'https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Bold.ttf'
           ls -lh
+      - name: Generate app icon
+        script: |
+          pip3 install --quiet pillow || pip3 install --quiet --break-system-packages pillow
+          python3 scripts/make_icon.py
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate project
