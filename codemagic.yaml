@@ -24,7 +24,10 @@ workflows:
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate project
-        script: xcodegen generate
+        script: |
+          xcodegen generate
+          grep -q Assets.xcassets AdhkarApp.xcodeproj/project.pbxproj || { echo "ERROR: Assets.xcassets not in generated project"; exit 1; }
+          grep -A2 -B2 Assets.xcassets AdhkarApp.xcodeproj/project.pbxproj | head -20
       - name: Build unsigned app
         script: |
           xcodebuild -project AdhkarApp.xcodeproj -scheme AdhkarApp \
