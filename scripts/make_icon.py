@@ -51,10 +51,26 @@ d.ellipse([sx - 26, sy - 26, sx + 26, sy + 26], fill=(10, 51, 61, 255))
 
 out_dir = os.path.join("AdhkarApp", "Assets.xcassets", "AppIcon.appiconset")
 os.makedirs(out_dir, exist_ok=True)
-img.save(os.path.join(out_dir, "AppIcon1024.png"))
-contents = {"images": [{"filename": "AppIcon1024.png", "idiom": "iphone",
-                        "scale": "1x", "size": "1024x1024"}],
-            "info": {"author": "xcode", "version": 1}}
+# Full icon set: a lone iphone/1024 entry is treated as marketing-only by
+# actool and produces no home-screen icon, so emit every required size.
+specs = [
+    ("iphone", "20x20", "2x", 40), ("iphone", "20x20", "3x", 60),
+    ("iphone", "29x29", "2x", 58), ("iphone", "29x29", "3x", 87),
+    ("iphone", "40x40", "2x", 80), ("iphone", "40x40", "3x", 120),
+    ("iphone", "60x60", "2x", 120), ("iphone", "60x60", "3x", 180),
+    ("ipad", "20x20", "1x", 20), ("ipad", "20x20", "2x", 40),
+    ("ipad", "29x29", "1x", 29), ("ipad", "29x29", "2x", 58),
+    ("ipad", "40x40", "1x", 40), ("ipad", "40x40", "2x", 80),
+    ("ipad", "76x76", "1x", 76), ("ipad", "76x76", "2x", 152),
+    ("ipad", "83.5x83.5", "2x", 167),
+    ("ios-marketing", "1024x1024", "1x", 1024),
+]
+images = []
+for idiom, size, scale, px_size in specs:
+    name = f"AppIcon-{idiom}-{size}@{scale}.png"
+    img.resize((px_size, px_size), Image.LANCZOS).save(os.path.join(out_dir, name))
+    images.append({"filename": name, "idiom": idiom, "scale": scale, "size": size})
+contents = {"images": images, "info": {"author": "xcode", "version": 1}}
 with open(os.path.join(out_dir, "Contents.json"), "w") as f:
     json.dump(contents, f, indent=2)
 root_contents = {"info": {"author": "xcode", "version": 1}}
