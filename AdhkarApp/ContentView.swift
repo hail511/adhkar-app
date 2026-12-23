@@ -1,123 +1,197 @@
 import SwiftUI
+import AVFoundation
+
+extension Font {
+    static func main(_ size: CGFloat, bold: Bool = false) -> Font {
+        .custom(bold ? "IBMPlexSansArabic-Bold" : "IBMPlexSansArabic-Regular", size: size)
+    }
+    static func classic(_ size: CGFloat, bold: Bool = false) -> Font {
+        .custom(bold ? "Amiri-Bold" : "Amiri-Regular", size: size)
+    }
+}
+
+let bgGradient = LinearGradient(colors: [Color(red: 0.04, green: 0.13, blue: 0.16),
+                                         Color(red: 0.02, green: 0.07, blue: 0.10)],
+                                startPoint: .top, endPoint: .bottom)
+let accent = Color(red: 0.85, green: 0.72, blue: 0.42)
+
+final class Speaker: ObservableObject {
+    static let shared = Speaker()
+    private let synth = AVSpeechSynthesizer()
+    @Published var speakingText: String?
+
+    func toggle(_ text: String) {
+        if synth.isSpeaking {
+            synth.stopSpeaking(at: .immediate)
+            speakingText = nil
+            return
+        }
+        let clean = text.replacingOccurrences(of: "﴿", with: "")
+            .replacingOccurrences(of: "﴾", with: "")
+            .replacingOccurrences(of: "۝", with: " ")
+        let utterance = AVSpeechUtterance(string: clean)
+        utterance.voice = AVSpeechSynthesisVoice(language: "ar-SA")
+        utterance.rate = 0.42
+        speakingText = text
+        synth.speak(utterance)
+    }
+}
 
 struct ContentView: View {
     var body: some View {
         TabView {
-            AdhkarListView(title: "أذكار الصباح", icon: "sunrise.fill", items: AdhkarData.morning)
+            AdhkarPagerView(title: "أذكار الصباح", kind: "morning", items: AdhkarData.morning)
                 .tabItem { Label("الصباح", systemImage: "sunrise.fill") }
-            AdhkarListView(title: "أذكار المساء", icon: "moon.stars.fill", items: AdhkarData.evening)
+            AdhkarPagerView(title: "أذكار المساء", kind: "evening", items: AdhkarData.evening)
                 .tabItem { Label("المساء", systemImage: "moon.stars.fill") }
             DuasView()
                 .tabItem { Label("الأدعية", systemImage: "hands.sparkles.fill") }
             SettingsView()
                 .tabItem { Label("الإعدادات", systemImage: "gearshape.fill") }
         }
-        .tint(.teal)
+        .tint(accent)
+        .preferredColorScheme(.dark)
     }
 }
 
-struct AdhkarListView: View {
+struct AdhkarPagerView: View {
     let title: String
-    let icon: String
+    let kind: String
     let items: [Dhikr]
-    @State private var counts: [UUID: Int] = [:]
+    @State private var page = 0
+    @State private var counts: [Int: Int] = [:]
+    @State private var doneToday = false
+    @ObservedObject private var speaker = Speaker.shared
 
-    private var doneCount: Int {
-        items.filter { (counts[$0.id] ?? 0) >= $0.repeatCount }.count
-    }
+    private var item: Dhikr { items[page] }
+    private var count: Int { counts[page] ?? 0 }
+    private var finishedAll: Bool { items.indices.allSatisfy { (counts[$0] ?? 0) >= items[$0].repeatCount } }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    ProgressView(value: Double(doneCount), total: Double(items.count))
-                        .tint(.teal)
-                    Text("أنجزت \(doneCount) من \(items.count)")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(items) { item in
-                        DhikrCard(item: item, count: counts[item.id] ?? 0) {
-                            let current = counts[item.id] ?? 0
-                            if current < item.repeatCount {
-                                counts[item.id] = current + 1
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                        }
+        ZStack {
+            bgGradient.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text(title).font(.main(26, bold: true)).foregroundStyle(.white)
+                Text("\(page + 1) من \(items.count)")
+                    .font(.main(15)).foregroundStyle(.white.opacity(0.6))
+                ProgressView(value: Double(page + 1), total: Double(items.count))
+                    .tint(accent).padding(.horizontal, 40)
+
+                Spacer()
+                ScrollView {
+                    VStack(spacing: 18) {
+                        Text(item.text)
+                            .font(.classic(30))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(10)
+                        Text(item.virtue)
+                            .font(.main(15)).foregroundStyle(accent)
+                            .multilineTextAlignment(.center)
                     }
-                    Button("إعادة البدء") { counts = [:] }
-                        .buttonStyle(.bordered)
-                        .padding(.vertical, 8)
+                    .padding(.horizontal, 24)
                 }
-                .padding()
+                Spacer()
+
+                Button {
+                    speaker.toggle(item.text)
+                } label: {
+                    Label(speaker.speakingText == item.text ? "إيقاف الصوت" : "اسمع الذكر",
+                          systemImage: speaker.speakingText == item.text ? "stop.circle.fill" : "speaker.wave.2.fill")
+                        .font(.main(17, bold: true))
+                }
+                .buttonStyle(.bordered).tint(accent)
+
+                Text(count >= item.repeatCount ? "✓ تم" : "\(count) / \(item.repeatCount)")
+                    .font(.main(34, bold: true))
+                    .foregroundStyle(count >= item.repeatCount ? .green : .white)
+                Text("اضغط أي مكان في الشاشة للعدّ")
+                    .font(.main(13)).foregroundStyle(.white.opacity(0.5))
+
+                HStack(spacing: 14) {
+                    Button("السابق") { if page > 0 { page -= 1 } }
+                        .font(.main(16, bold: true)).buttonStyle(.bordered).tint(.white)
+                        .disabled(page == 0)
+                    Button(page == items.count - 1 ? "الأخير" : "التالي") {
+                        if page < items.count - 1 { page += 1 }
+                    }
+                    .font(.main(16, bold: true)).buttonStyle(.borderedProminent).tint(accent)
+                    .disabled(page == items.count - 1)
+                }
+
+                Button(doneToday ? "✓ قريتها اليوم" : "قريتها") {
+                    NotificationManager.shared.markDone(kind)
+                    doneToday = true
+                }
+                .font(.main(17, bold: true))
+                .buttonStyle(.borderedProminent)
+                .tint(doneToday ? .green : accent)
+                .padding(.bottom, 8)
             }
-            .navigationTitle(title)
-            .background(Color(.systemGroupedBackground))
+            .padding(.top, 12)
         }
-    }
-}
-
-struct DhikrCard: View {
-    let item: Dhikr
-    let count: Int
-    let onTap: () -> Void
-    private var done: Bool { count >= item.repeatCount }
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(item.text)
-                    .font(.body)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(.primary)
-                HStack {
-                    Text(item.virtue)
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Text(done ? "✓ تم" : "\(count) / \(item.repeatCount)")
-                        .font(.headline)
-                        .foregroundStyle(done ? .green : .teal)
-                        .padding(.horizontal, 12).padding(.vertical, 4)
-                        .background((done ? Color.green : Color.teal).opacity(0.12), in: Capsule())
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if count < item.repeatCount {
+                counts[page] = count + 1
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                if count + 1 >= item.repeatCount {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    if page < items.count - 1 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { page += 1 }
+                    }
                 }
             }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-            .opacity(done ? 0.65 : 1)
         }
-        .buttonStyle(.plain)
+        .onAppear { doneToday = NotificationManager.shared.isDone(kind) }
+        .onChange(of: finishedAll) { done in
+            if done {
+                NotificationManager.shared.markDone(kind)
+                doneToday = true
+            }
+        }
     }
 }
 
 struct DuasView: View {
     @State private var index = Int.random(in: 0..<AdhkarData.duas.count)
+    @ObservedObject private var speaker = Speaker.shared
 
     var body: some View {
-        NavigationStack {
+        ZStack {
+            bgGradient.ignoresSafeArea()
             VStack(spacing: 24) {
+                Text("الأدعية").font(.main(26, bold: true)).foregroundStyle(.white)
                 Spacer()
                 Image(systemName: "hands.sparkles.fill")
-                    .font(.system(size: 44)).foregroundStyle(.teal)
-                Text(AdhkarData.duas[index])
-                    .font(.title3).fontWeight(.medium)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-                Button {
-                    withAnimation { index = Int.random(in: 0..<AdhkarData.duas.count) }
-                } label: {
-                    Label("دعاء آخر", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 44)).foregroundStyle(accent)
+                ScrollView {
+                    Text(AdhkarData.duas[index])
+                        .font(.classic(30))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(10)
+                        .padding(.horizontal, 24)
                 }
-                .buttonStyle(.borderedProminent).tint(.teal)
-                Spacer()
-                List {
-                    Section("كل الأدعية") {
-                        ForEach(AdhkarData.duas, id: \.self) { dua in
-                            Text(dua).font(.body)
-                        }
+                HStack(spacing: 14) {
+                    Button {
+                        speaker.toggle(AdhkarData.duas[index])
+                    } label: {
+                        Label("اسمع الدعاء", systemImage: "speaker.wave.2.fill")
+                            .font(.main(16, bold: true))
                     }
+                    .buttonStyle(.bordered).tint(accent)
+                    Button {
+                        withAnimation { index = Int.random(in: 0..<AdhkarData.duas.count) }
+                    } label: {
+                        Label("دعاء آخر", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.main(16, bold: true))
+                    }
+                    .buttonStyle(.borderedProminent).tint(accent)
                 }
-                .frame(maxHeight: 320)
+                Spacer()
             }
-            .navigationTitle("الأدعية")
+            .padding(.top, 12)
         }
     }
 }
@@ -128,28 +202,26 @@ struct SettingsView: View {
     @AppStorage("duasOn") private var duasOn = true
     @AppStorage("morningHour") private var morningHour = 6
     @AppStorage("eveningHour") private var eveningHour = 17
-    @AppStorage("duaInterval") private var duaInterval = 3
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("تذكير الأذكار") {
+                Section("تذكير الأذكار كل ربع ساعة") {
                     Toggle("أذكار الصباح", isOn: $morningOn)
                     if morningOn {
-                        Stepper("الساعة: \(morningHour):00", value: $morningHour, in: 3...11)
+                        Stepper("تبدأ الساعة: \(morningHour):00", value: $morningHour, in: 3...11)
                     }
                     Toggle("أذكار المساء", isOn: $eveningOn)
                     if eveningOn {
-                        Stepper("الساعة: \(eveningHour):00", value: $eveningHour, in: 13...22)
+                        Stepper("تبدأ الساعة: \(eveningHour):00", value: $eveningHour, in: 13...22)
                     }
+                    Text("يذكّرك كل ربع ساعة حتى تعلّم «قريتها» داخل التطبيق")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                Section("إشعارات الأدعية أثناء اليوم") {
-                    Toggle("تفعيل إشعارات الأدعية", isOn: $duasOn)
-                    if duasOn {
-                        Stepper("كل \(duaInterval) ساعات", value: $duaInterval, in: 1...6)
-                        Text("تصلك أدعية من 8 صباحًا حتى 10 مساءً")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                Section("إشعارات الأدعية") {
+                    Toggle("دعاء كل ربع ساعة", isOn: $duasOn)
+                    Text("تصلك أدعية من 8 صباحًا حتى 10 مساءً")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
                     Button("حفظ وتطبيق الإشعارات") {
@@ -163,7 +235,6 @@ struct SettingsView: View {
             .onChange(of: duasOn) { _ in NotificationManager.shared.schedule() }
             .onChange(of: morningHour) { _ in NotificationManager.shared.schedule() }
             .onChange(of: eveningHour) { _ in NotificationManager.shared.schedule() }
-            .onChange(of: duaInterval) { _ in NotificationManager.shared.schedule() }
         }
     }
 }

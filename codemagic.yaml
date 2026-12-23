@@ -6,6 +6,15 @@ workflows:
     environment:
       xcode: latest
     scripts:
+      - name: Download fonts
+        script: |
+          mkdir -p AdhkarApp/Fonts
+          cd AdhkarApp/Fonts
+          curl -sL -o IBMPlexSansArabic-Regular.ttf 'https://github.com/google/fonts/raw/main/ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf'
+          curl -sL -o IBMPlexSansArabic-Bold.ttf 'https://github.com/google/fonts/raw/main/ofl/ibmplexsansarabic/IBMPlexSansArabic-Bold.ttf'
+          curl -sL -o Amiri-Regular.ttf 'https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Regular.ttf'
+          curl -sL -o Amiri-Bold.ttf 'https://github.com/google/fonts/raw/main/ofl/amiri/Amiri-Bold.ttf'
+          ls -lh
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate project
